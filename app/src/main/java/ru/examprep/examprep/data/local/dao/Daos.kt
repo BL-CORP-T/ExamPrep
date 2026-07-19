@@ -42,6 +42,16 @@ interface QuestionDao {
     @Query("SELECT * FROM questions WHERE topicId = :topicId ORDER BY RANDOM() LIMIT :limit")
     suspend fun getRandomByTopic(topicId: String, limit: Int): List<QuestionEntity>
 
+    @Query(
+        """
+        SELECT q.* FROM questions q
+        INNER JOIN topics t ON t.id = q.topicId
+        WHERE t.subjectId = :subjectId
+        ORDER BY RANDOM() LIMIT :limit
+        """
+    )
+    suspend fun getRandomBySubject(subjectId: String, limit: Int): List<QuestionEntity>
+
     @Query("SELECT * FROM questions WHERE id IN (:ids)")
     suspend fun getByIds(ids: List<String>): List<QuestionEntity>
 
@@ -71,6 +81,9 @@ interface ExamVariantDao {
 
     @Query("SELECT COUNT(*) FROM exam_variants WHERE isCompleted = 1")
     suspend fun completedCount(): Int
+
+    @Query("DELETE FROM exam_variants")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -92,6 +105,9 @@ interface UserAnswerDao {
 
     @Query("SELECT DISTINCT date(answeredAtMillis / 1000, 'unixepoch') FROM user_answers ORDER BY 1 DESC")
     suspend fun distinctAnsweredDates(): List<String>
+
+    @Query("DELETE FROM user_answers")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -110,10 +126,25 @@ interface StudySessionDao {
 
     @Query("SELECT COALESCE(SUM(endMillis - startMillis), 0) FROM study_sessions")
     suspend fun totalDurationMillis(): Long
+
+    @Query("DELETE FROM study_sessions")
+    suspend fun deleteAll()
 }
 
 data class SubjectAccuracyRow(val subjectName: String, val percent: Int)
 data class DayCountRow(val dow: Int, val cnt: Int)
+
+@Dao
+interface UnlockedAchievementDao {
+    @Query("SELECT achievementId FROM unlocked_achievements")
+    suspend fun getAllIds(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(entity: UnlockedAchievementEntity)
+
+    @Query("DELETE FROM unlocked_achievements")
+    suspend fun deleteAll()
+}
 
 @Dao
 interface StatsDao {
@@ -140,3 +171,4 @@ interface StatsDao {
     )
     suspend fun weeklyActivity(): List<DayCountRow>
 }
+

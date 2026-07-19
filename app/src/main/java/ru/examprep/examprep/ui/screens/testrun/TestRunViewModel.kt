@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ru.examprep.examprep.OgeEgePrepApp
 import ru.examprep.examprep.data.repository.ExamVariantRepository
+import ru.examprep.examprep.data.repository.ProgressCalculator
 import ru.examprep.examprep.data.repository.ProgressRepository
 import ru.examprep.examprep.data.repository.QuestionRepository
 import ru.examprep.examprep.domain.model.Question
@@ -31,6 +32,7 @@ class TestRunViewModel(
     private val questionRepository: QuestionRepository,
     private val examVariantRepository: ExamVariantRepository,
     private val progressRepository: ProgressRepository,
+    private val progressCalculator: ProgressCalculator,
     private val variantId: String
 ) : ViewModel() {
 
@@ -90,8 +92,9 @@ class TestRunViewModel(
             viewModelScope.launch {
                 progressRepository.recordStudySession(sessionStartMillis, System.currentTimeMillis())
                 val scorePercent = if (state.questions.isEmpty()) 0
-                    else (state.correctCount * 100) / state.questions.size
+                else (state.correctCount * 100) / state.questions.size
                 examVariantRepository.markCompleted(variantId, scorePercent)
+                progressCalculator.computeAchievements()
             }
         } else {
             _uiState.value = state.copy(
@@ -110,6 +113,7 @@ class TestRunViewModel(
                     app.container.questionRepository,
                     app.container.examVariantRepository,
                     app.container.progressRepository,
+                    app.container.progressCalculator,
                     variantId
                 )
             }

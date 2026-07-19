@@ -13,10 +13,22 @@ class AppContainer(context: Context) {
     val questionRepository = QuestionRepository(db.questionDao())
     val examVariantRepository = ExamVariantRepository(db.examVariantDao())
     val progressRepository = ProgressRepository(
-        db.userAnswerDao(), db.achievementDao(), db.studySessionDao(), db.statsDao()
+        db.userAnswerDao(),
+        db.achievementDao(),
+        db.studySessionDao(),
+        db.statsDao(),
+        db.examVariantDao(),
+        db.unlockedAchievementDao()
     )
     val progressCalculator = ProgressCalculator(
-        questionRepository, progressRepository, subjectRepository, db.examVariantDao(), db.userAnswerDao()
+        questionRepository,
+        progressRepository,
+        subjectRepository,
+        db.examVariantDao(),
+        db.userAnswerDao(),
+        db.achievementDao(),
+        db.unlockedAchievementDao(),
+        context
     )
     val settingsDataStore = SettingsDataStore(context)
 

@@ -31,13 +31,13 @@ data class QuestionEntity(
     val examType: String,
     val text: String,
     val imageUrl: String?,
-    val optionIds: List<String>,
-    val optionTexts: List<String>,
-    val correctOptionId: String?,
-    val correctShortAnswer: String?,
+    val optionIds: List<String>,   // храним id вариантов
+    val optionTexts: List<String>, // тексты вариантов, тот же индекс
+    val correctOptionId: String?,  // id правильного варианта (для заданий с выбором)
+    val correctShortAnswer: String?, // правильный ответ (для заданий с кратким ответом)
     val explanation: String,
     val difficulty: Int,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long // для отслеживания актуальности при синхронизации
 )
 
 @Entity(tableName = "exam_variants")
@@ -75,6 +75,17 @@ data class StudySessionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val startMillis: Long,
     val endMillis: Long
+)
+
+/**
+ * Достижение, разблокированное хотя бы раз, остаётся разблокированным
+ * навсегда (даже если стрик прервётся и т.п.) — и позволяет не слать
+ * повторное уведомление о том же достижении при каждом пересчёте.
+ */
+@Entity(tableName = "unlocked_achievements")
+data class UnlockedAchievementEntity(
+    @PrimaryKey val achievementId: String,
+    val unlockedAtMillis: Long
 )
 
 class StringListConverter {

@@ -11,21 +11,27 @@ import androidx.core.app.NotificationManagerCompat
 import ru.examprep.examprep.MainActivity
 
 object NotificationHelper {
-    const val CHANNEL_ID = "daily_reminder"
-    private const val CHANNEL_NAME = "Напоминания об учёбе"
-    private const val NOTIFICATION_ID = 1001
+    const val CHANNEL_REMINDER_ID = "daily_reminder"
+    const val CHANNEL_ACHIEVEMENTS_ID = "achievements"
+    private const val REMINDER_NOTIFICATION_ID = 1001
 
     fun createChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Ежедневные напоминания позаниматься перед ОГЭ/ЕГЭ"
-            }
             val manager = context.getSystemService(NotificationManager::class.java)
-            manager?.createNotificationChannel(channel)
+            manager?.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_REMINDER_ID,
+                    "Напоминания об учёбе",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply { description = "Ежедневные напоминания позаниматься перед ОГЭ/ЕГЭ" }
+            )
+            manager?.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ACHIEVEMENTS_ID,
+                    "Достижения",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply { description = "Уведомления о новых разблокированных достижениях" }
+            )
         }
     }
 
@@ -39,8 +45,30 @@ object NotificationHelper {
         title: String = "Пора позаниматься! \uD83D\uDCDA",
         text: String = "10 минут практики сегодня — ближе к цели на ОГЭ/ЕГЭ"
     ) {
-        createChannel(context)
+        showNotification(
+            context = context,
+            channelId = CHANNEL_REMINDER_ID,
+            notificationId = REMINDER_NOTIFICATION_ID,
+            title = title,
+            text = text
+        )
+    }
 
+    /** Уведомление о том, что пользователь только что разблокировал достижение. */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun showAchievementNotification(context: Context, achievementTitle: String, achievementDescription: String) {
+        showNotification(
+            context = context,
+            channelId = CHANNEL_ACHIEVEMENTS_ID,
+            notificationId = achievementTitle.hashCode(), // стабильный id на достижение, чтобы не дублировать
+            title = "Новое достижение: $achievementTitle \uD83C\uDFC6",
+            text = achievementDescription
+        )
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun showNotification(context: Context, channelId: String, notificationId: Int, title: String, text: String) {
+        createChannel(context)
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
 
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -51,8 +79,8 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info) // TODO: заменить на свою иконку (см. README)
             .setContentTitle(title)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -60,6 +88,6 @@ object NotificationHelper {
             .setAutoCancel(true)
             .build()
 
-        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        NotificationManagerCompat.from(context).notify(notificationId, notification)
     }
 }

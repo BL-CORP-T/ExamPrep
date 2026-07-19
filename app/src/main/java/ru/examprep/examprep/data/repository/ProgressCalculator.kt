@@ -1,28 +1,39 @@
 package ru.examprep.examprep.data.repository
 
+import android.content.Context
+import ru.examprep.examprep.data.local.dao.AchievementDao
 import ru.examprep.examprep.data.local.dao.ExamVariantDao
+import ru.examprep.examprep.data.local.dao.UnlockedAchievementDao
 import ru.examprep.examprep.data.local.dao.UserAnswerDao
+import ru.examprep.examprep.data.local.entity.UnlockedAchievementEntity
 import ru.examprep.examprep.domain.model.Achievement
 import ru.examprep.examprep.domain.model.Subject
 import ru.examprep.examprep.domain.model.Topic
+import ru.examprep.examprep.notifications.NotificationHelper
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
 /**
- * Считает "живой" прогресс по темам/предметам и достижения на основе того,
- * что пользователь реально отвечал — вместо статичных чисел из демо-сидов.
- * Ничего не хранит в Room: прогресс всегда пересчитывается из user_answers.
+ * Считает "живой" прогресс по темам/предметам и достижения на основе того, что пользователь реально отвечал.
+ * Ничего не хранит для прогресса тем/предметов (пересчитывается каждый раз),
+ * но ЗАПОМИНАЕТ факт разблокировки достижения (unlocked_achievements) —
+ * во-первых, чтобы достижение не гасло при ухудшении текущих метрик
+ * (например, обрыв стрика), во-вторых, чтобы не слать повторное
+ * уведомление о том же самом достижении.
  */
 class ProgressCalculator(
     private val questionRepository: QuestionRepository,
     private val progressRepository: ProgressRepository,
     private val subjectRepository: SubjectRepository,
     private val examVariantDao: ExamVariantDao,
-    private val userAnswerDao: UserAnswerDao
+    private val userAnswerDao: UserAnswerDao,
+    private val achievementDao: AchievementDao,
+    private val unlockedAchievementDao: UnlockedAchievementDao,
+    private val appContext: Context
 ) {
-    /** Прогресс по одной теме = доля заданий темы, отвеченных верно (по последней попытке). */
+    /** Прогресс по одной теме это доля заданий темы, отвеченных верно (по последней попытке). */
     suspend fun topicProgress(topic: Topic): Topic {
         val questions = questionRepository.getQuestionsForTopic(topic.id)
         if (questions.isEmpty()) return topic.copy(progressPercent = 0)
@@ -33,7 +44,7 @@ class ProgressCalculator(
 
     suspend fun topicsProgress(topics: List<Topic>): List<Topic> = topics.map { topicProgress(it) }
 
-    /** Прогресс предмета = среднее по прогрессу всех его тем. */
+    /** Прогресс предмета это среднее по прогрессу всех его тем. */
     suspend fun subjectProgress(subject: Subject): Subject {
         val topics = subjectRepository.observeTopics(subject.id).first()
         if (topics.isEmpty()) return subject.copy(progressPercent = 0)
@@ -59,48 +70,61 @@ class ProgressCalculator(
     }
 
     /**
-     * Пересчитывает прогресс сохранённых достижений (title/description берутся
-     * из БД, а progressCurrent/progressTarget/isUnlocked — из реальных данных).
-     * mathSubjectId/mathSubjectName привязаны к текущей демо-структуре
-     * ("math" / "Математика") — при подключении настоящего бэкенда со своими
-     * id предметов эти параметры нужно будет передавать динамически.
+     * Пересчитывает прогресс достижений (метаданные из Room, прогресс/
+     * разблокировка из реальных данных) и попутно рассылает уведомления
+     * за только что разблокированные. Безопасно вызывать много раз откуда
+     * угодно (после теста, при открытии экранов) повторно не уведомит.
      */
     suspend fun computeAchievements(
-        storedAchievements: List<Achievement>,
         mathSubjectId: String = "math",
-        mathSubjectName: String = "Математика"
+        mathSubjectName: String = "Математика",
+        rusSubjectName: String = "Русский язык",
+        physSubjectName: String = "Физика"
     ): List<Achievement> {
+        val storedAchievements = achievementDao.observeAll().first().map {
+            Achievement(it.id, it.title, it.description, it.progressCurrent, it.progressTarget, it.isUnlocked)
+        }
+
+        val solvedTotal = userAnswerDao.totalCount()
         val completedTests = examVariantDao.completedCount()
         val streak = currentStreakDays()
-        val mathAccuracy = progressRepository.getSubjectAccuracyMap()[mathSubjectName] ?: 0
+        val overallAccuracy = progressRepository.getAccuracyPercent()
+        val subjectAccuracy = progressRepository.getSubjectAccuracyMap()
 
         val mathTopics = subjectRepository.observeTopics(mathSubjectId).first()
         val mathTopicsProgress = topicsProgress(mathTopics)
         val mathTopicsCompleted = mathTopicsProgress.count { it.progressPercent >= 100 }
         val mathTopicsTotal = mathTopics.size.coerceAtLeast(1)
 
-        return storedAchievements.map { a ->
-            when (a.id) {
-                "streak_3", "streak_7" -> {
-                    val current = streak.coerceAtMost(a.progressTarget)
-                    a.copy(progressCurrent = current, isUnlocked = streak >= a.progressTarget)
-                }
-                "tests_50" -> {
-                    val current = completedTests.coerceAtMost(a.progressTarget)
-                    a.copy(progressCurrent = current, isUnlocked = completedTests >= a.progressTarget)
-                }
-                "math_genius" -> {
-                    a.copy(progressCurrent = mathAccuracy, isUnlocked = mathAccuracy >= a.progressTarget)
-                }
-                "oge_master" -> {
-                    a.copy(
-                        progressCurrent = mathTopicsCompleted,
-                        progressTarget = mathTopicsTotal,
-                        isUnlocked = mathTopicsCompleted >= mathTopicsTotal
-                    )
-                }
-                else -> a
+        val previouslyUnlockedIds = unlockedAchievementDao.getAllIds().toHashSet()
+
+        val computed = storedAchievements.map { a ->
+            val (current, target) = when (a.id) {
+                "streak_3", "streak_7", "streak_14" -> streak to a.progressTarget
+                "solved_1", "solved_100" -> solvedTotal to a.progressTarget
+                "tests_10", "tests_50" -> completedTests to a.progressTarget
+                "math_genius" -> (subjectAccuracy[mathSubjectName] ?: 0) to a.progressTarget
+                "rus_master" -> (subjectAccuracy[rusSubjectName] ?: 0) to a.progressTarget
+                "phys_expert" -> (subjectAccuracy[physSubjectName] ?: 0) to a.progressTarget
+                "accuracy_90" -> overallAccuracy to a.progressTarget
+                "oge_master" -> mathTopicsCompleted to mathTopicsTotal
+                else -> a.progressCurrent to a.progressTarget
             }
+            val meetsTarget = current >= target
+            val alreadyUnlocked = previouslyUnlockedIds.contains(a.id)
+            a.copy(
+                progressCurrent = current.coerceAtMost(target),
+                progressTarget = target,
+                isUnlocked = alreadyUnlocked || meetsTarget
+            )
         }
+
+        // Новые разблокировки: запоминаем и уведомляем.
+        computed.filter { it.isUnlocked && it.id !in previouslyUnlockedIds }.forEach { newly ->
+            unlockedAchievementDao.insert(UnlockedAchievementEntity(newly.id, System.currentTimeMillis()))
+            NotificationHelper.showAchievementNotification(appContext, newly.title, newly.description)
+        }
+
+        return computed
     }
 }

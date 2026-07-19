@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Общий принцип офлайн в первую очередь: экраны всегда читают данные из Room (Flow).
+ * Общий принцип сначала офлайн: экраны всегда читают данные из Room (Flow).
  * Обновление банка заданий из сети происходит ТОЛЬКО через BankSyncRepository,
  * с согласия пользователя (кнопка в Настройках) — эти репозитории сами по
  * себе с сетью больше не работают, только с локальной базой.
@@ -38,6 +38,10 @@ class QuestionRepository(
     /** Точечная тренировка по конкретной теме (кнопка "Тематика"). */
     suspend fun generateVariantForTopic(topicId: String, size: Int): List<Question> =
         questionDao.getRandomByTopic(topicId, size).map { it.toDomain() }
+
+    /** Генерация варианта только по одному предмету (кнопки "Сгенерировать вариант" / "Быстрый тест"). */
+    suspend fun generateVariantForSubject(subjectId: String, size: Int): List<Question> =
+        questionDao.getRandomBySubject(subjectId, size).map { it.toDomain() }
 
     suspend fun getByIds(ids: List<String>): List<Question> =
         questionDao.getByIds(ids).map { it.toDomain() }
@@ -76,7 +80,9 @@ class ProgressRepository(
     private val userAnswerDao: UserAnswerDao,
     private val achievementDao: AchievementDao,
     private val studySessionDao: StudySessionDao,
-    private val statsDao: StatsDao
+    private val statsDao: StatsDao,
+    private val examVariantDao: ExamVariantDao,
+    private val unlockedAchievementDao: UnlockedAchievementDao
 ) {
     suspend fun recordAnswer(questionId: String, given: String, correct: Boolean) {
         userAnswerDao.insert(
@@ -92,6 +98,14 @@ class ProgressRepository(
     suspend fun recordStudySession(startMillis: Long, endMillis: Long) {
         if (endMillis <= startMillis) return
         studySessionDao.insert(StudySessionEntity(startMillis = startMillis, endMillis = endMillis))
+    }
+
+    /** Полностью стирает историю ответов, тестов, учебных сессий и разблокированных достижений. */
+    suspend fun resetAllProgress() {
+        userAnswerDao.deleteAll()
+        examVariantDao.deleteAll()
+        studySessionDao.deleteAll()
+        unlockedAchievementDao.deleteAll()
     }
 
     fun observeAchievements(): Flow<List<Achievement>> =
@@ -116,7 +130,7 @@ class ProgressRepository(
     suspend fun getLatestAnswers(questionIds: List<String>): Map<String, UserAnswerEntity> =
         userAnswerDao.getAnswersForQuestions(questionIds)
             .groupBy { it.questionId }
-            .mapValues { (_, answers) -> answers.first() }
+            .mapValues { (_, answers) -> answers.first() } // первый после ORDER BY DESC = самый свежий
 
     /** Полная статистика для экрана "Прогресс обучения". */
     suspend fun getStatistics(): StudyStatistics {
@@ -149,6 +163,7 @@ data class StudyStatistics(
     val subjectAccuracy: Map<String, Int>,
     val weeklyActivity: Map<String, Int>
 )
+
 
 private fun SubjectEntity.toDomain() = Subject(id, name, ExamType.valueOf(examType), topicsCount, progressPercent)
 private fun TopicEntity.toDomain() = Topic(id, subjectId, name, taskNumberInExam, progressPercent)

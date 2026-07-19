@@ -6,15 +6,12 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ru.examprep.examprep.OgeEgePrepApp
 import ru.examprep.examprep.data.repository.ProgressCalculator
-import ru.examprep.examprep.data.repository.ProgressRepository
 import ru.examprep.examprep.domain.model.Achievement
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class AchievementsViewModel(
-    private val progressRepository: ProgressRepository,
     private val progressCalculator: ProgressCalculator
 ) : ViewModel() {
 
@@ -23,18 +20,15 @@ class AchievementsViewModel(
 
     init {
         viewModelScope.launch {
-            // Метаданные (название/описание/цель) — из Room, а прогресс/разблокировка
-            // пересчитываются каждый раз заново по реальным ответам пользователя.
-            val stored = progressRepository.observeAchievements().first()
-            _achievements.value = progressCalculator.computeAchievements(stored)
+            // Прогресс/разблокировка пересчитываются заново по реальным ответам
+            // пользователя; заодно шлётся уведомление за новые разблокировки.
+            _achievements.value = progressCalculator.computeAchievements()
         }
     }
 
     companion object {
         fun factory(app: OgeEgePrepApp) = viewModelFactory {
-            initializer {
-                AchievementsViewModel(app.container.progressRepository, app.container.progressCalculator)
-            }
+            initializer { AchievementsViewModel(app.container.progressCalculator) }
         }
     }
 }

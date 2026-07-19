@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import ru.examprep.examprep.BuildConfig
 import ru.examprep.examprep.domain.model.ExamType
 import ru.examprep.examprep.ui.theme.OrangeGradient
 import java.text.SimpleDateFormat
@@ -42,7 +43,10 @@ fun SettingsScreen(
     val examType by viewModel.examType.collectAsState(initial = ExamType.OGE)
     val syncState by bankSyncViewModel.state.collectAsState()
     val updateState by appUpdateViewModel.state.collectAsState()
+    val isResetting by viewModel.isResetting.collectAsState()
+    val resetDone by viewModel.resetDone.collectAsState()
 
+    var showResetConfirm by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(syncState.lastResultMessage, syncState.errorMessage) {
@@ -59,6 +63,12 @@ fun SettingsScreen(
             appUpdateViewModel.dismissMessage()
         }
     }
+    LaunchedEffect(resetDone) {
+        if (resetDone) {
+            snackbarHostState.showSnackbar("Прогресс сброшен")
+            viewModel.consumeResetDone()
+        }
+    }
 
     // Диалог подтверждения загрузки банка заданий — данные уже скачаны в память,
     // но НЕ записаны в Room, пока пользователь явно не нажмёт "Подтвердить".
@@ -69,7 +79,7 @@ fun SettingsScreen(
             text = {
                 Text(
                     "Доступна версия банка №${syncState.pendingRemoteVersion} — " +
-                        "${syncState.pendingQuestionsCount} заданий. Загрузить их в приложение?"
+                            "${syncState.pendingQuestionsCount} заданий. Загрузить их в приложение?"
                 )
             },
             confirmButton = {
@@ -98,9 +108,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        appUpdateViewModel.downloadUpdate { file -> onInstallApk(context, file) }
-                    },
+                    onClick = { appUpdateViewModel.downloadUpdate { file -> onInstallApk(context, file) } },
                     enabled = !updateState.isDownloading
                 ) {
                     Text(if (updateState.isDownloading) "Загрузка..." else "Скачать и установить")
@@ -108,6 +116,23 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { appUpdateViewModel.dismissUpdate() }) { Text("Позже") }
+            }
+        )
+    }
+
+    // Диалог подтверждения сброса прогресса — необратимое действие
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Сбросить прогресс?") },
+            text = { Text("Будут удалены вся история ответов, пройденные тесты, статистика и достижения. Отменить это действие нельзя.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.resetProgress(); showResetConfirm = false }) {
+                    Text("Сбросить", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) { Text("Отмена") }
             }
         )
     }
@@ -192,10 +217,12 @@ fun SettingsScreen(
             Spacer(Modifier.height(16.dp))
             Text("Обновление приложения", style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(4.dp))
-            val versionText = if (updateState.currentVersionName.isNotEmpty())
-                "Установлена версия: ${updateState.currentVersionName}"
-            else "Версия приложения"
-            Text(versionText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Версия видна всегда, из BuildConfig — не нужно ходить в сеть, чтобы её узнать.
+            Text(
+                "Установлена версия: ${BuildConfig.VERSION_NAME} (сборка ${BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(10.dp))
             Button(
                 onClick = { appUpdateViewModel.checkForUpdate() },
@@ -216,6 +243,19 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)
             )
+
+            Spacer(Modifier.height(24.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(16.dp))
+            Text("Сброс данных", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { showResetConfirm = true },
+                enabled = !isResetting,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isResetting) "Сброс..." else "Сбросить весь прогресс", color = MaterialTheme.colorScheme.error)
+            }
 
             Spacer(Modifier.height(24.dp))
             HorizontalDivider()

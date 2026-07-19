@@ -7,8 +7,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import ru.examprep.examprep.OgeEgePrepApp
 import ru.examprep.examprep.data.repository.ExamVariantRepository
 import ru.examprep.examprep.data.repository.QuestionRepository
+import ru.examprep.examprep.data.repository.SubjectRepository
 import ru.examprep.examprep.domain.model.ExamType
 import ru.examprep.examprep.domain.model.ExamVariant
+import ru.examprep.examprep.domain.model.Subject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -24,6 +26,7 @@ sealed class GenerateState {
 class TestsViewModel(
     private val questionRepository: QuestionRepository,
     private val examVariantRepository: ExamVariantRepository,
+    private val subjectRepository: SubjectRepository,
     private val currentExamType: () -> ExamType
 ) : ViewModel() {
 
@@ -33,21 +36,41 @@ class TestsViewModel(
     private val _completedCount = MutableStateFlow(0)
     val completedCount: StateFlow<Int> = _completedCount
 
+    private val _subjects = MutableStateFlow<List<Subject>>(emptyList())
+    val subjects: StateFlow<List<Subject>> = _subjects
+
+    private val _selectedSubjectId = MutableStateFlow<String?>(null)
+    val selectedSubjectId: StateFlow<String?> = _selectedSubjectId
+
     init {
         viewModelScope.launch {
             examVariantRepository.observeVariants().collect { variants ->
                 _completedCount.value = variants.count { it.isCompleted }
             }
         }
+        viewModelScope.launch {
+            subjectRepository.observeSubjects(currentExamType()).collect { subjects ->
+                _subjects.value = subjects
+                // По умолчанию выбираем первый предмет, чтобы не заставлять
+                // пользователя обязательно тапать по выбору для типового случая.
+                if (_selectedSubjectId.value == null && subjects.isNotEmpty()) {
+                    _selectedSubjectId.value = subjects.first().id
+                }
+            }
+        }
     }
 
-    /** Полный вариант КИМ: количество заданий как в реальном ОГЭ/ЕГЭ по предмету. */
-    fun generateFullVariant(taskCount: Int = 25) = generate(taskCount)
+    fun selectSubject(subjectId: String) {
+        _selectedSubjectId.value = subjectId
+    }
 
-    /** Быстрый тест — короткая подборка на 10 вопросов. */
-    fun generateQuickTest() = generate(10)
+    /** Полный вариант КИМ по выбранному предмету: количество заданий как в реальном ОГЭ/ЕГЭ. */
+    fun generateFullVariant(taskCount: Int = 25) = generateForSelectedSubject(taskCount)
 
-    /** Точечная тренировка по одной теме (кнопка "Тематика"). */
+    /** Быстрый тест по выбранному предмету — короткая подборка на 10 вопросов. */
+    fun generateQuickTest() = generateForSelectedSubject(10)
+
+    /** Точечная тренировка по одной теме (кнопка "Тематика") — тема уже однозначно определяет предмет. */
     fun generateTopicVariant(topicId: String, size: Int = 10) {
         viewModelScope.launch {
             _generateState.value = GenerateState.Generating
@@ -70,13 +93,16 @@ class TestsViewModel(
         }
     }
 
-    private fun generate(size: Int) {
+    private fun generateForSelectedSubject(size: Int) {
+        val subjectId = _selectedSubjectId.value
         viewModelScope.launch {
             _generateState.value = GenerateState.Generating
             runCatching {
+                if (subjectId == null) error("Сначала выберите предмет")
                 val hasBank = questionRepository.hasLocalBank()
                 if (!hasBank) error("Банк заданий пуст. Подключитесь к интернету для первой синхронизации.")
-                val questions = questionRepository.generateVariant(currentExamType(), size)
+                val questions = questionRepository.generateVariantForSubject(subjectId, size)
+                if (questions.isEmpty()) error("По этому предмету пока нет заданий в банке.")
                 val variant = ExamVariant(
                     id = UUID.randomUUID().toString(),
                     examType = currentExamType(),
@@ -98,7 +124,12 @@ class TestsViewModel(
     companion object {
         fun factory(app: OgeEgePrepApp, currentExamType: () -> ExamType) = viewModelFactory {
             initializer {
-                TestsViewModel(app.container.questionRepository, app.container.examVariantRepository, currentExamType)
+                TestsViewModel(
+                    app.container.questionRepository,
+                    app.container.examVariantRepository,
+                    app.container.subjectRepository,
+                    currentExamType
+                )
             }
         }
     }

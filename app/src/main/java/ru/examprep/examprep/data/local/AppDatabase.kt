@@ -15,9 +15,10 @@ import ru.examprep.examprep.data.local.entity.*
         ExamVariantEntity::class,
         UserAnswerEntity::class,
         AchievementEntity::class,
-        StudySessionEntity::class
+        StudySessionEntity::class,
+        UnlockedAchievementEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -29,6 +30,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun achievementDao(): AchievementDao
     abstract fun studySessionDao(): StudySessionDao
     abstract fun statsDao(): StatsDao
+    abstract fun unlockedAchievementDao(): UnlockedAchievementDao
 
     companion object {
         @Volatile private var INSTANCE: AppDatabase? = null
