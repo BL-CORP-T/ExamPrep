@@ -13,8 +13,8 @@ android {
         applicationId = "ru.examprep.examprep"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.5"
+        versionCode = 3
+        versionName = "0.7"
     }
 
     buildTypes {
@@ -35,7 +35,7 @@ android {
 
     buildFeatures {
         compose = true
-        buildConfig = true // нужно для BuildConfig.VERSION_CODE/VERSION_NAME в AppUpdateManager
+        buildConfig = true
     }
 }
 
@@ -72,6 +72,8 @@ dependencies {
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-
     implementation("androidx.core:core-ktx:1.13.1")
+
+    // Coil для загрузки изображений к заданиям по ссылке
+    implementation("io.coil-kt:coil-compose:2.7.0")
 }

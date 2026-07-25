@@ -147,6 +147,36 @@ interface UnlockedAchievementDao {
 }
 
 @Dao
+interface TheoryDao {
+    @Query("SELECT * FROM theory WHERE topicId = :topicId")
+    fun observeByTopic(topicId: String): Flow<TheoryEntity?>
+
+    @Query("SELECT topicId FROM theory WHERE subjectId = :subjectId")
+    suspend fun getAvailableTopicIds(subjectId: String): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<TheoryEntity>)
+
+    @Query("SELECT COUNT(*) FROM theory")
+    suspend fun count(): Int
+
+    @Query("DELETE FROM theory")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface QuestionNoteDao {
+    @Query("SELECT * FROM question_notes WHERE questionId = :questionId")
+    suspend fun getByQuestion(questionId: String): QuestionNoteEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(note: QuestionNoteEntity)
+
+    @Query("DELETE FROM question_notes")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface StatsDao {
     @Query(
         """
@@ -171,4 +201,3 @@ interface StatsDao {
     )
     suspend fun weeklyActivity(): List<DayCountRow>
 }
-

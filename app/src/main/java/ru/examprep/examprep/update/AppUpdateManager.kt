@@ -18,12 +18,13 @@ data class AppUpdateCheckResult(
 )
 
 /**
- * Удалённое обновление приложения без Google Play: версия публикуется как
- * обычный JSON-файл (app-version.json) в GitHub-репозитории, а сам APK —
+ * Удалённое обновление приложения: версия публикуется как
+ * обычный JSON-файл (app-version.json) в GitHub-репозитории, а сам APK
  * как файл в GitHub Releases. Приложение сравнивает versionCode из файла с
  * BuildConfig.VERSION_CODE, скачивает APK и передаёт его системному
- * установщику — пользователю останется только нажать "Установить".
- * Требует разрешения REQUEST_INSTALL_PACKAGES и FileProvider (res/xml/file_paths.xml) для передачи файла установщику.
+ * установщику, пользователю останется только нажать "Установить".
+ *
+ * Требует разрешения REQUEST_INSTALL_PACKAGES и FileProvider для передачи файла установщику.
  */
 class AppUpdateManager(
     private val appContext: Context,

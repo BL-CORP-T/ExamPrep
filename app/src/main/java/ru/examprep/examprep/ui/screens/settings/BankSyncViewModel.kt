@@ -25,9 +25,9 @@ data class BankSyncUiState(
 /**
  * Синхронизация банка заданий ТОЛЬКО с согласия пользователя, из одного
  * статического JSON-файла:
- * 1) checkForUpdates() — скачивает файл, но не пишет в Room, только
+ * 1) checkForUpdates() скачивает файл, но не пишет в Room, только
  *    показывает пользователю, сколько заданий найдено и какая версия.
- * 2) confirmApply() — вызывается лишь после нажатия "Подтвердить".
+ * 2) confirmApply() вызывается лишь после нажатия "Подтвердить".
  */
 class BankSyncViewModel(
     private val bankSyncRepository: BankSyncRepository,
@@ -71,7 +71,7 @@ class BankSyncViewModel(
         }
     }
 
-    /** Пользователь нажал "Подтвердить" в диалоге — только теперь пишем в Room. */
+    /** Пользователь нажал "Подтвердить" в диалоге, то только теперь пишем в Room. */
     fun confirmApply() {
         viewModelScope.launch {
             _state.update { it.copy(isApplying = true) }
@@ -86,7 +86,7 @@ class BankSyncViewModel(
         }
     }
 
-    /** Пользователь нажал "Отмена" — отбрасываем скачанные, но не применённые данные. */
+    /** Пользователь нажал "Отмена", то отбрасываем скачанные, но не применённые данные. */
     fun dismissPendingUpdate() {
         bankSyncRepository.clearPending()
         _state.update { it.copy(pendingQuestionsCount = null) }

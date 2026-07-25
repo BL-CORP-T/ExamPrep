@@ -1,4 +1,0 @@
-ru.examprep.examprep.test.app-androidTest-0 D:\Github\OgeEgePrep\ExamPrep\app\build\generated\res\resValues\androidTest\debug
-ru.examprep.examprep.test.app-mergeDebugAndroidTestResources-1 D:\Github\OgeEgePrep\ExamPrep\app\build\intermediates\incremental\debugAndroidTest\mergeDebugAndroidTestResources\merged.dir
-ru.examprep.examprep.test.app-mergeDebugAndroidTestResources-2 D:\Github\OgeEgePrep\ExamPrep\app\build\intermediates\incremental\debugAndroidTest\mergeDebugAndroidTestResources\stripped.dir
-ru.examprep.examprep.test.app-debugAndroidTest-3 D:\Github\OgeEgePrep\ExamPrep\app\build\intermediates\merged_res\debugAndroidTest\mergeDebugAndroidTestResources

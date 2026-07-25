@@ -21,6 +21,14 @@ data class Topic(
     val progressPercent: Int
 )
 
+/** Теоретическая статья по теме. */
+data class Theory(
+    val topicId: String,
+    val subjectId: String,
+    val title: String,
+    val content: String
+)
+
 /** Одно задание. */
 data class Question(
     val id: String,

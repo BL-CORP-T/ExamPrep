@@ -20,6 +20,8 @@ class SettingsDataStore(private val context: Context) {
         val SEED_VERSION = intPreferencesKey("seed_version")
         val LAST_SYNC_MILLIS = longPreferencesKey("last_sync_millis")
         val BANK_VERSION = intPreferencesKey("bank_version")
+        val REMINDER_HOUR = intPreferencesKey("reminder_hour")
+        val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
     }
 
     val userName: Flow<String> = context.dataStore.data.map { it[Keys.USER_NAME] ?: "Пользователь" }
@@ -33,6 +35,8 @@ class SettingsDataStore(private val context: Context) {
     val seedVersion: Flow<Int> = context.dataStore.data.map { it[Keys.SEED_VERSION] ?: 0 }
     val lastSyncMillis: Flow<Long?> = context.dataStore.data.map { it[Keys.LAST_SYNC_MILLIS] }
     val bankVersion: Flow<Int> = context.dataStore.data.map { it[Keys.BANK_VERSION] ?: 0 }
+    val reminderHour: Flow<Int> = context.dataStore.data.map { it[Keys.REMINDER_HOUR] ?: 15 }
+    val reminderMinute: Flow<Int> = context.dataStore.data.map { it[Keys.REMINDER_MINUTE] ?: 0 }
 
     suspend fun setUserName(name: String) { context.dataStore.edit { it[Keys.USER_NAME] = name } }
     suspend fun setNotifications(enabled: Boolean) { context.dataStore.edit { it[Keys.NOTIFICATIONS] = enabled } }
@@ -43,4 +47,10 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setSeedVersion(version: Int) { context.dataStore.edit { it[Keys.SEED_VERSION] = version } }
     suspend fun setLastSyncMillis(millis: Long) { context.dataStore.edit { it[Keys.LAST_SYNC_MILLIS] = millis } }
     suspend fun setBankVersion(version: Int) { context.dataStore.edit { it[Keys.BANK_VERSION] = version } }
+    suspend fun setReminderTime(hour: Int, minute: Int) {
+        context.dataStore.edit {
+            it[Keys.REMINDER_HOUR] = hour
+            it[Keys.REMINDER_MINUTE] = minute
+        }
+    }
 }

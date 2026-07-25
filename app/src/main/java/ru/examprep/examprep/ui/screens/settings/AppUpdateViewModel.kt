@@ -26,9 +26,9 @@ data class AppUpdateUiState(
 )
 
 /**
- * Удалённое обновление приложения без Google Play: проверяет app-version.json,
+ * Проверяет app-version.json,
  * скачивает APK по подтверждению пользователя и передаёт его системному
- * установщику. См. AppUpdateManager.
+ * установщику.
  */
 class AppUpdateViewModel(
     private val appUpdateManager: AppUpdateManager,
@@ -64,7 +64,7 @@ class AppUpdateViewModel(
         }
     }
 
-    /** Пользователь подтвердил — скачиваем APK. Установку запускает вызывающий экран после успеха. */
+    /** Пользователь подтвердил, то скачиваем APK. Установку запускает вызывающий экран после успеха. */
     fun downloadUpdate(onReadyToInstall: (File) -> Unit) {
         val update = _state.value.availableUpdate ?: return
         viewModelScope.launch {

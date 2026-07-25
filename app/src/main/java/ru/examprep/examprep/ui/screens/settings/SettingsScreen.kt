@@ -25,6 +25,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -32,6 +33,7 @@ fun SettingsScreen(
     appUpdateViewModel: AppUpdateViewModel,
     onBack: () -> Unit,
     onOpenDebug: () -> Unit = {},
+    onOpenSupport: () -> Unit = {},
     onInstallApk: (Context, java.io.File) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
@@ -45,6 +47,9 @@ fun SettingsScreen(
     val updateState by appUpdateViewModel.state.collectAsState()
     val isResetting by viewModel.isResetting.collectAsState()
     val resetDone by viewModel.resetDone.collectAsState()
+    val reminderHour by viewModel.reminderHour.collectAsState(initial = 15)
+    val reminderMinute by viewModel.reminderMinute.collectAsState(initial = 0)
+    var showTimePicker by remember { mutableStateOf(false) }
 
     var showResetConfirm by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -70,7 +75,7 @@ fun SettingsScreen(
         }
     }
 
-    // Диалог подтверждения загрузки банка заданий — данные уже скачаны в память,
+    // Диалог подтверждения загрузки банка заданий, данные уже скачаны в память,
     // но НЕ записаны в Room, пока пользователь явно не нажмёт "Подтвердить".
     if (syncState.pendingQuestionsCount != null && syncState.pendingQuestionsCount!! > 0) {
         AlertDialog(
@@ -79,7 +84,7 @@ fun SettingsScreen(
             text = {
                 Text(
                     "Доступна версия банка №${syncState.pendingRemoteVersion} — " +
-                            "${syncState.pendingQuestionsCount} заданий. Загрузить их в приложение?"
+                        "${syncState.pendingQuestionsCount} заданий. Загрузить их в приложение?"
                 )
             },
             confirmButton = {
@@ -91,7 +96,6 @@ fun SettingsScreen(
         )
     }
 
-    // Диалог подтверждения обновления самого приложения
     val availableUpdate = updateState.availableUpdate
     if (availableUpdate != null) {
         AlertDialog(
@@ -120,7 +124,6 @@ fun SettingsScreen(
         )
     }
 
-    // Диалог подтверждения сброса прогресса — необратимое действие
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
@@ -133,6 +136,28 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) { Text("Отмена") }
+            }
+        )
+    }
+
+    if (showTimePicker) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = reminderHour,
+            initialMinute = reminderMinute,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Время напоминания") },
+            text = { TimePicker(state = timePickerState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.setReminderTime(timePickerState.hour, timePickerState.minute)
+                    showTimePicker = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) { Text("Отмена") }
             }
         )
     }
@@ -172,6 +197,23 @@ fun SettingsScreen(
 
             SettingSwitchRow("Уведомления", "Получать уведомления", notifications, viewModel::setNotifications)
             SettingSwitchRow("Ежедневное напоминание", "Напоминать о занятиях", dailyReminder, viewModel::setDailyReminder)
+            if (dailyReminder) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, top = 4.dp, bottom = 4.dp)
+                        .clickable { showTimePicker = true },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Время напоминания", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "%02d:%02d".format(reminderHour, reminderMinute),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             SettingSwitchRow("Звуковые эффекты", "Воспроизводить звуки", soundEffects, viewModel::setSoundEffects)
             SettingSwitchRow("Тёмная тема", "Изменить тему приложения", darkTheme, viewModel::setDarkTheme)
 
@@ -259,9 +301,20 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(24.dp))
             HorizontalDivider()
-            Spacer(Modifier.height(12.dp))
-            TextButton(onClick = onOpenDebug) {
-                Text("Отладка (тест уведомлений)")
+            Spacer(Modifier.height(16.dp))
+            Text("Помощь", style = MaterialTheme.typography.bodyLarge)
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onOpenSupport, modifier = Modifier.fillMaxWidth()) {
+                Text("Написать в поддержку")
+            }
+
+            if (BuildConfig.DEBUG) {
+                Spacer(Modifier.height(24.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = onOpenDebug) {
+                    Text("Отладка (тест уведомлений)")
+                }
             }
             Spacer(Modifier.height(20.dp))
         }

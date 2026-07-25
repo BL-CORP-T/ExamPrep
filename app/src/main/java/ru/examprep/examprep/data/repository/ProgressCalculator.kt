@@ -16,12 +16,10 @@ import java.util.Calendar
 import java.util.Locale
 
 /**
- * Считает "живой" прогресс по темам/предметам и достижения на основе того, что пользователь реально отвечал.
+ * Считает прогресс по темам/предметам и достижения на основе того,
+ * что пользователь реально отвечал.
  * Ничего не хранит для прогресса тем/предметов (пересчитывается каждый раз),
- * но ЗАПОМИНАЕТ факт разблокировки достижения (unlocked_achievements) —
- * во-первых, чтобы достижение не гасло при ухудшении текущих метрик
- * (например, обрыв стрика), во-вторых, чтобы не слать повторное
- * уведомление о том же самом достижении.
+ * но ЗАПОМИНАЕТ факт разблокировки достижения (unlocked_achievements)
  */
 class ProgressCalculator(
     private val questionRepository: QuestionRepository,
@@ -33,7 +31,7 @@ class ProgressCalculator(
     private val unlockedAchievementDao: UnlockedAchievementDao,
     private val appContext: Context
 ) {
-    /** Прогресс по одной теме это доля заданий темы, отвеченных верно (по последней попытке). */
+    /** Прогресс по одной теме = доля заданий темы, отвеченных верно (по последней попытке). */
     suspend fun topicProgress(topic: Topic): Topic {
         val questions = questionRepository.getQuestionsForTopic(topic.id)
         if (questions.isEmpty()) return topic.copy(progressPercent = 0)
@@ -44,7 +42,7 @@ class ProgressCalculator(
 
     suspend fun topicsProgress(topics: List<Topic>): List<Topic> = topics.map { topicProgress(it) }
 
-    /** Прогресс предмета это среднее по прогрессу всех его тем. */
+    /** Прогресс предмета = среднее по прогрессу всех его тем. */
     suspend fun subjectProgress(subject: Subject): Subject {
         val topics = subjectRepository.observeTopics(subject.id).first()
         if (topics.isEmpty()) return subject.copy(progressPercent = 0)
@@ -119,7 +117,6 @@ class ProgressCalculator(
             )
         }
 
-        // Новые разблокировки: запоминаем и уведомляем.
         computed.filter { it.isUnlocked && it.id !in previouslyUnlockedIds }.forEach { newly ->
             unlockedAchievementDao.insert(UnlockedAchievementEntity(newly.id, System.currentTimeMillis()))
             NotificationHelper.showAchievementNotification(appContext, newly.title, newly.description)

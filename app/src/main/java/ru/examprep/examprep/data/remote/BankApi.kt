@@ -6,7 +6,7 @@ import retrofit2.http.Streaming
 import retrofit2.http.Url
 
 /**
- * Никакого сервера/бэкенда, приложение просто скачивает обычные JSON-файлы по прямой ссылке.
+ * Приложение просто скачивает обычные JSON-файлы по прямой ссылке
  */
 interface BankApi {
 
@@ -28,7 +28,8 @@ data class BankDto(
     val version: Int,
     val subjects: List<SubjectDto>,
     val topics: List<TopicDto>,
-    val questions: List<QuestionDto>
+    val questions: List<QuestionDto>,
+    val theory: List<TheoryDto> = emptyList()
 )
 
 data class SubjectDto(
@@ -60,10 +61,18 @@ data class QuestionDto(
     val updatedAtMillis: Long
 )
 
+/** Теоретическая статья по одной теме, та же логика синхронизации, что и у заданий. */
+data class TheoryDto(
+    val topicId: String,
+    val subjectId: String,
+    val title: String,
+    val content: String,
+    val updatedAtMillis: Long
+)
+
 /**
- * Формат файла с информацией о версии приложения (например, app-version.json
- * в том же GitHub-репозитории). versionCode сравнивается с BuildConfig.VERSION_CODE
- * установленного приложения — если на сервере больше, считаем, что есть обновление.
+ * Формат файла с информацией о версии приложения. versionCode сравнивается с BuildConfig.VERSION_CODE
+ * установленного приложения, если на сервере больше, считаем, что есть обновление.
  */
 data class AppVersionDto(
     val versionCode: Int,

@@ -20,7 +20,7 @@ data class BankCheckResult(
 
 /**
  * Синхронизация банка заданий с согласия пользователя, из одного статического
- * JSON-файла (см. bank-data/README.md). Никогда не пишет в Room в checkForUpdates —
+ * JSON-файла. Никогда не пишет в Room в checkForUpdates —
  * только applyPending() делает это, и вызывается лишь после явного подтверждения
  * пользователем в диалоге (см. BankSyncViewModel).
  */
@@ -68,6 +68,15 @@ class BankSyncRepository(
                 correctShortAnswer = dto.correctShortAnswer,
                 explanation = dto.explanation,
                 difficulty = dto.difficulty,
+                updatedAtMillis = dto.updatedAtMillis
+            )
+        })
+        db.theoryDao().upsertAll(bank.theory.map { dto ->
+            ru.examprep.examprep.data.local.entity.TheoryEntity(
+                topicId = dto.topicId,
+                subjectId = dto.subjectId,
+                title = dto.title,
+                content = dto.content,
                 updatedAtMillis = dto.updatedAtMillis
             )
         })

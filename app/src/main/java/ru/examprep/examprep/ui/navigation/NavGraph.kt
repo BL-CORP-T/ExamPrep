@@ -3,8 +3,10 @@ package ru.examprep.examprep.ui.navigation
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -13,6 +15,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.NavType
+import kotlinx.coroutines.launch
+import ru.examprep.examprep.BuildConfig
 import ru.examprep.examprep.OgeEgePrepApp
 import ru.examprep.examprep.domain.model.ExamType
 import ru.examprep.examprep.ui.screens.debug.DebugScreen
@@ -32,6 +36,13 @@ import ru.examprep.examprep.ui.screens.study.StudyScreen
 import ru.examprep.examprep.ui.screens.study.StudyViewModel
 import ru.examprep.examprep.ui.screens.study.SubjectTopicsScreen
 import ru.examprep.examprep.ui.screens.study.SubjectTopicsViewModel
+import ru.examprep.examprep.ui.screens.support.SupportScreen
+import ru.examprep.examprep.ui.screens.theory.TheoryDetailScreen
+import ru.examprep.examprep.ui.screens.theory.TheoryDetailViewModel
+import ru.examprep.examprep.ui.screens.theory.TheorySubjectsScreen
+import ru.examprep.examprep.ui.screens.theory.TheorySubjectsViewModel
+import ru.examprep.examprep.ui.screens.theory.TheoryTopicsScreen
+import ru.examprep.examprep.ui.screens.theory.TheoryTopicsViewModel
 import ru.examprep.examprep.ui.screens.testrun.TestRunScreen
 import ru.examprep.examprep.ui.screens.testrun.TestRunViewModel
 import ru.examprep.examprep.ui.screens.testresult.TestResultScreen
@@ -45,10 +56,26 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 
 @Composable
-fun AppNavGraph(app: OgeEgePrepApp) {
+fun AppNavGraph(
+    app: OgeEgePrepApp,
+    pendingOpenScreen: String? = null,
+    onPendingOpenScreenConsumed: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+
+    // Deep-link из push-уведомления (например, "Доступно обновление" -> сразу
+    // открыть Настройки). Ждём, пока сплэш-экран завершит свою навигацию
+    // иначе переход перезатрётся действием сплэша (popUpTo(Splash)).
+    LaunchedEffect(pendingOpenScreen, currentRoute) {
+        if (pendingOpenScreen == ru.examprep.examprep.notifications.NotificationHelper.SCREEN_SETTINGS &&
+            currentRoute != null && currentRoute != Screen.Splash.route
+        ) {
+            navController.navigate(Screen.Settings.route)
+            onPendingOpenScreenConsumed()
+        }
+    }
 
     // Тип экзамена, выбранный пользователем в настройках; экраны Учёба/Тесты/Прогресс
     // используют его, чтобы показывать задания нужного уровня (ОГЭ 9 класс / ЕГЭ 11 класс).
@@ -84,7 +111,8 @@ fun AppNavGraph(app: OgeEgePrepApp) {
                         navController.navigate(Screen.SubjectTopics.createRoute(subject.id, encodedName))
                     },
                     onOpenSavedVariants = { navController.navigate(Screen.SavedVariants.route) },
-                    onOpenProgress = { navController.navigate(Screen.Statistics.route) }
+                    onOpenProgress = { navController.navigate(Screen.Statistics.route) },
+                    onOpenTheory = { navController.navigate(Screen.TheorySubjects.route) }
                 )
             }
 
@@ -125,12 +153,19 @@ fun AppNavGraph(app: OgeEgePrepApp) {
                     appUpdateViewModel = appUpdateVm,
                     onBack = { navController.popBackStack() },
                     onOpenDebug = { navController.navigate(Screen.Debug.route) },
+                    onOpenSupport = { navController.navigate(Screen.Support.route) },
                     onInstallApk = { _, file -> app.container.appUpdateManager.installApk(file) }
                 )
             }
 
-            composable(Screen.Debug.route) {
-                DebugScreen(onBack = { navController.popBackStack() })
+            composable(Screen.Support.route) {
+                SupportScreen(onBack = { navController.popBackStack() })
+            }
+
+            if (BuildConfig.DEBUG) {
+                composable(Screen.Debug.route) {
+                    DebugScreen(onBack = { navController.popBackStack() })
+                }
             }
 
             composable(Screen.Achievements.route) {
@@ -186,6 +221,64 @@ fun AppNavGraph(app: OgeEgePrepApp) {
                     subjectName = subjectName,
                     viewModel = vm,
                     onVariantReady = { variant -> navController.navigate(Screen.TestRun.createRoute(variant.id)) },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Screen.TheorySubjects.route) {
+                val vm: TheorySubjectsViewModel = viewModel(factory = TheorySubjectsViewModel.factory(app) { examType })
+                TheorySubjectsScreen(
+                    viewModel = vm,
+                    onOpenSubject = { subject ->
+                        val encodedName = URLEncoder.encode(subject.name, "UTF-8")
+                        navController.navigate(Screen.TheoryTopics.createRoute(subject.id, encodedName))
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                Screen.TheoryTopics.route,
+                arguments = listOf(
+                    navArgument("subjectId") { type = NavType.StringType },
+                    navArgument("subjectName") { type = NavType.StringType }
+                )
+            ) { backStack ->
+                val subjectId = backStack.arguments?.getString("subjectId") ?: return@composable
+                val subjectName = URLDecoder.decode(backStack.arguments?.getString("subjectName") ?: "", "UTF-8")
+                val vm: TheoryTopicsViewModel = viewModel(factory = TheoryTopicsViewModel.factory(app, subjectId))
+                TheoryTopicsScreen(
+                    subjectName = subjectName,
+                    viewModel = vm,
+                    onOpenTopic = { topic -> navController.navigate(Screen.TheoryDetail.createRoute(topic.id)) },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                Screen.TheoryDetail.route,
+                arguments = listOf(navArgument("topicId") { type = NavType.StringType })
+            ) { backStack ->
+                val topicId = backStack.arguments?.getString("topicId") ?: return@composable
+                val vm: TheoryDetailViewModel = viewModel(factory = TheoryDetailViewModel.factory(app, topicId))
+                val scope = rememberCoroutineScope()
+                TheoryDetailScreen(
+                    viewModel = vm,
+                    onPractice = {
+                        scope.launch {
+                            val questions = app.container.questionRepository.generateVariantForTopic(topicId, 10)
+                            if (questions.isNotEmpty()) {
+                                val variant = ru.examprep.examprep.domain.model.ExamVariant(
+                                    id = java.util.UUID.randomUUID().toString(),
+                                    examType = examType,
+                                    createdAtMillis = System.currentTimeMillis(),
+                                    questionIds = questions.map { it.id }
+                                )
+                                app.container.examVariantRepository.save(variant)
+                                navController.navigate(Screen.TestRun.createRoute(variant.id))
+                            }
+                        }
+                    },
                     onBack = { navController.popBackStack() }
                 )
             }

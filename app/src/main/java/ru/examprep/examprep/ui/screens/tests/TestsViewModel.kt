@@ -13,6 +13,7 @@ import ru.examprep.examprep.domain.model.ExamVariant
 import ru.examprep.examprep.domain.model.Subject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -64,27 +65,22 @@ class TestsViewModel(
         _selectedSubjectId.value = subjectId
     }
 
-    /** Полный вариант КИМ по выбранному предмету: количество заданий как в реальном ОГЭ/ЕГЭ. */
-    fun generateFullVariant(taskCount: Int = 25) = generateForSelectedSubject(taskCount)
-
-    /** Быстрый тест по выбранному предмету — короткая подборка на 10 вопросов. */
-    fun generateQuickTest() = generateForSelectedSubject(10)
-
-    /** Точечная тренировка по одной теме (кнопка "Тематика") — тема уже однозначно определяет предмет. */
-    fun generateTopicVariant(topicId: String, size: Int = 10) {
+    /**
+     * Сгенерированный вариант КИМ по выбранному предмету: в порядке номеров как в реальном ОГЭ/ЕГЭ.
+     */
+    fun generateFullVariant() {
+        val subjectId = _selectedSubjectId.value
         viewModelScope.launch {
             _generateState.value = GenerateState.Generating
             runCatching {
-                val questions = questionRepository.generateVariantForTopic(topicId, size)
-                if (questions.isEmpty()) error("По этой теме пока нет заданий в банке.")
-                val variant = ExamVariant(
-                    id = UUID.randomUUID().toString(),
-                    examType = currentExamType(),
-                    createdAtMillis = System.currentTimeMillis(),
-                    questionIds = questions.map { it.id }
-                )
-                examVariantRepository.save(variant)
-                variant
+                if (subjectId == null) error("Сначала выберите предмет")
+                val hasBank = questionRepository.hasLocalBank()
+                if (!hasBank) error("Банк заданий пуст. Подключитесь к интернету для первой синхронизации.")
+                val topics = subjectRepository.observeTopics(subjectId).first()
+                if (topics.isEmpty()) error("По этому предмету пока нет тем в банке.")
+                val questions = questionRepository.generateRealVariant(topics)
+                if (questions.isEmpty()) error("По этому предмету пока нет заданий в банке.")
+                saveVariant(questions.map { it.id })
             }.onSuccess {
                 _generateState.value = GenerateState.Done(it)
             }.onFailure {
@@ -93,7 +89,8 @@ class TestsViewModel(
         }
     }
 
-    private fun generateForSelectedSubject(size: Int) {
+    /** Быстрый тест по выбранному предмету, короткая случайная подборка на 10 вопросов (не привязана к кодификатору). */
+    fun generateQuickTest() {
         val subjectId = _selectedSubjectId.value
         viewModelScope.launch {
             _generateState.value = GenerateState.Generating
@@ -101,22 +98,42 @@ class TestsViewModel(
                 if (subjectId == null) error("Сначала выберите предмет")
                 val hasBank = questionRepository.hasLocalBank()
                 if (!hasBank) error("Банк заданий пуст. Подключитесь к интернету для первой синхронизации.")
-                val questions = questionRepository.generateVariantForSubject(subjectId, size)
+                val questions = questionRepository.generateVariantForSubject(subjectId, 10)
                 if (questions.isEmpty()) error("По этому предмету пока нет заданий в банке.")
-                val variant = ExamVariant(
-                    id = UUID.randomUUID().toString(),
-                    examType = currentExamType(),
-                    createdAtMillis = System.currentTimeMillis(),
-                    questionIds = questions.map { it.id }
-                )
-                examVariantRepository.save(variant)
-                variant
+                saveVariant(questions.map { it.id })
             }.onSuccess {
                 _generateState.value = GenerateState.Done(it)
             }.onFailure {
                 _generateState.value = GenerateState.Error(it.message ?: "Не удалось сгенерировать вариант")
             }
         }
+    }
+
+    /** Точечная тренировка по одной теме (кнопка "Тематика"), тема уже однозначно определяет предмет. */
+    fun generateTopicVariant(topicId: String, size: Int = 10) {
+        viewModelScope.launch {
+            _generateState.value = GenerateState.Generating
+            runCatching {
+                val questions = questionRepository.generateVariantForTopic(topicId, size)
+                if (questions.isEmpty()) error("По этой теме пока нет заданий в банке.")
+                saveVariant(questions.map { it.id })
+            }.onSuccess {
+                _generateState.value = GenerateState.Done(it)
+            }.onFailure {
+                _generateState.value = GenerateState.Error(it.message ?: "Не удалось сгенерировать вариант")
+            }
+        }
+    }
+
+    private suspend fun saveVariant(questionIds: List<String>): ExamVariant {
+        val variant = ExamVariant(
+            id = UUID.randomUUID().toString(),
+            examType = currentExamType(),
+            createdAtMillis = System.currentTimeMillis(),
+            questionIds = questionIds
+        )
+        examVariantRepository.save(variant)
+        return variant
     }
 
     fun resetState() { _generateState.value = GenerateState.Idle }

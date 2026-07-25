@@ -29,8 +29,8 @@ class StudyViewModel(
 
     init {
         viewModelScope.launch {
-            // Только чтение локального банка (Room).
-            // Обновление банка с сервера — исключительно через Настройки, с
+            // Никакой тихой сети здесь: только чтение локального банка (Room).
+            // Обновление банка с сервера, исключительно через Настройки, с
             // явным подтверждением пользователя (см. BankSyncViewModel).
             subjectRepository.observeSubjects(currentExamType()).collect { subjects ->
                 _subjects.value = progressCalculator.subjectsProgress(subjects)

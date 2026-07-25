@@ -26,7 +26,8 @@ fun StudyScreen(
     viewModel: StudyViewModel,
     onOpenSubject: (Subject) -> Unit,
     onOpenSavedVariants: () -> Unit,
-    onOpenProgress: () -> Unit
+    onOpenProgress: () -> Unit,
+    onOpenTheory: () -> Unit
 ) {
     val subjects by viewModel.subjects.collectAsState()
     val savedCount by viewModel.savedVariantsCount.collectAsState()
@@ -91,10 +92,9 @@ fun StudyScreen(
                 ActionCard(
                     icon = Icons.Filled.MenuBook,
                     title = "Теория",
-                    subtitle = "Скоро появится",
-                    gradient = null,
-                    badge = "WIP",
-                    onClick = {}
+                    subtitle = "Разбор тем",
+                    gradient = OrangeGradient,
+                    onClick = onOpenTheory
                 )
             }
             item { Spacer(Modifier.height(80.dp)) }

@@ -31,13 +31,13 @@ data class QuestionEntity(
     val examType: String,
     val text: String,
     val imageUrl: String?,
-    val optionIds: List<String>,   // храним id вариантов
-    val optionTexts: List<String>, // тексты вариантов, тот же индекс
-    val correctOptionId: String?,  // id правильного варианта (для заданий с выбором)
-    val correctShortAnswer: String?, // правильный ответ (для заданий с кратким ответом)
+    val optionIds: List<String>,
+    val optionTexts: List<String>,
+    val correctOptionId: String?,
+    val correctShortAnswer: String?,
     val explanation: String,
     val difficulty: Int,
-    val updatedAtMillis: Long // для отслеживания актуальности при синхронизации
+    val updatedAtMillis: Long
 )
 
 @Entity(tableName = "exam_variants")
@@ -79,13 +79,39 @@ data class StudySessionEntity(
 
 /**
  * Достижение, разблокированное хотя бы раз, остаётся разблокированным
- * навсегда (даже если стрик прервётся и т.п.) — и позволяет не слать
+ * навсегда (даже если стрик прервётся и т.п.), и позволяет не слать
  * повторное уведомление о том же достижении при каждом пересчёте.
  */
 @Entity(tableName = "unlocked_achievements")
 data class UnlockedAchievementEntity(
     @PrimaryKey val achievementId: String,
     val unlockedAtMillis: Long
+)
+
+/**
+ * Теоретическая статья, по одной на тему (topicId). Наполняется так же,
+ * как и банк заданий: локально в SeedData.kt для демо-контента, и удалённо
+ * через bank-data/seed-data/theory.json.
+ */
+@Entity(tableName = "theory")
+data class TheoryEntity(
+    @PrimaryKey val topicId: String,
+    val subjectId: String,
+    val title: String,
+    val content: String,
+    val updatedAtMillis: Long
+)
+
+/**
+ * Черновик пользователя к конкретному заданию, место для промежуточных
+ * вычислений при решении. Один черновик на задание (переписывается при
+ * следующей попытке того же задания).
+ */
+@Entity(tableName = "question_notes")
+data class QuestionNoteEntity(
+    @PrimaryKey val questionId: String,
+    val text: String,
+    val updatedAtMillis: Long
 )
 
 class StringListConverter {

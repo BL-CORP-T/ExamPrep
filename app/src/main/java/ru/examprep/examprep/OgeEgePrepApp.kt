@@ -6,6 +6,7 @@ import ru.examprep.examprep.data.local.SeedData
 import ru.examprep.examprep.di.AppContainer
 import ru.examprep.examprep.notifications.NotificationHelper
 import ru.examprep.examprep.work.DailyReminderWorker
+import ru.examprep.examprep.work.UpdateCheckWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -20,17 +21,22 @@ class OgeEgePrepApp : Application() {
         container = AppContainer(this)
 
         NotificationHelper.createChannel(this)
-        // Автоматическая фоновая синхронизация НЕ запускается: банк заданий
-        // обновляется только по явному действию пользователя, кнопка
-        // "Проверить обновления" в Настройках + подтверждение в диалоге
-        // (см. BankSyncViewModel). SyncWorker.syncNow(context) остаётся
-        // доступен из экрана "Отладка" для разработческого тестирования.
-        DailyReminderWorker.schedulePeriodic(this) // ежедневное напоминание позаниматься
+        // Фоновая проверка обновлений (банк заданий + версия приложения)
+        // запускается автоматически, раз в 6 часов, и работает даже когда
+        // приложение закрыто, при находке уведомляет пользователя.
+        // Но сам процесс обновления по-прежнему требует захода в
+        // Настройки и явного подтверждения, воркер только проверяет и
+        // уведомляет, никогда не пишет в базу сам (см. UpdateCheckWorker).
+        UpdateCheckWorker.schedulePeriodic(this)
 
         CoroutineScope(Dispatchers.IO).launch {
+            // Планируем ежедневное напоминание на основе сохраненных настроек пользователя
+            val hour = container.settingsDataStore.reminderHour.first()
+            val minute = container.settingsDataStore.reminderMinute.first()
+            DailyReminderWorker.schedulePeriodic(this@OgeEgePrepApp, hour, minute)
+
             // Версионный пересидинг: при каждом обновлении демо-банка (SeedData.CURRENT_VERSION)
-            // старые локальные данные удаляются и заливаются заново — не нужно вручную
-            // очищать данные приложения после каждого обновления контента.
+            // старые локальные данные удаляются и заливаются заново.
             val db = AppDatabase.getInstance(applicationContext)
             val storedVersion = container.settingsDataStore.seedVersion.first()
             if (storedVersion < SeedData.CURRENT_VERSION) {
